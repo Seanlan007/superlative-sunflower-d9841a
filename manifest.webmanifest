@@ -1,0 +1,26 @@
+{
+    "id": "./",
+    "name": "猜數字遊戲",
+    "short_name": "猜數字",
+    "description": "猜數字遊戲，可單人挑戰或與朋友輪流猜。",
+    "lang": "zh-Hant",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#f4f1e9",
+    "theme_color": "#bc4830",
+    "icons": [
+        {
+            "src": "./icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "./icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}
