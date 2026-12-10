@@ -1,6 +1,11 @@
+// localStorage 使用固定鍵名保存玩家統計；更新資料結構時可藉由版本名稱區分舊資料。
 const STORAGE_KEY = "number-guess-web-stats-v1";
+
+// 自訂模式限制最大總數量，避免產生過大的可能答案陣列並耗用大量記憑體。
 const MAX_RANGE_SIZE = 1000000;
 
+// COPY 集中保存中英文介面文字。各處都透過 text() 取得內容，
+// 不直接在 DOM 中寫死文字，切換語言時才能一次更新整個介面。
 const COPY = {
     zh: {
         brandName: "猜數字",
@@ -56,6 +61,9 @@ const COPY = {
         dailyBadge7: "七日連勝徽章",
         dailyBadge14: "雙週連勝徽章",
         dailyBadge30: "月度連勝徽章",
+        milestoneTitle: "里程碑達成",
+        milestoneMessage: "你解鎖了新徽章。",
+        dismissMilestone: "關閉里程碑提示",
         rangeLabel: "答案範圍",
         remainingRange: "剩餘範圍",
         remainingCount: "還有 {count} 個可能答案",
@@ -81,7 +89,7 @@ const COPY = {
         footerLeft: "猜數字",
         footerRight: "每一步都更接近答案。",
         languageToggle: "切換為英文",
-        languageButton: "語言",
+        languageButton: "English",
         rangeTo: "{min} 到 {max}",
         turnPrompt: "輪到 {name} 猜測。",
         validRange: "請輸入 {min} 到 {max} 之間的整數。",
@@ -173,6 +181,9 @@ const COPY = {
         dailyBadge7: "7-day streak badge",
         dailyBadge14: "14-day streak badge",
         dailyBadge30: "30-day streak badge",
+        milestoneTitle: "Milestone reached",
+        milestoneMessage: "You unlocked a new badge.",
+        dismissMilestone: "Dismiss milestone notification",
         rangeLabel: "Number range",
         remainingRange: "Remaining range",
         remainingCount: "{count} possible answers left",
@@ -238,13 +249,26 @@ const COPY = {
     }
 };
 
+// 預設難度：每個設定包含初始範圍、猜測上限與分數倍率。
 const presets = {
     easy: { min: 1, max: 50, attempts: 10, multiplier: 1 },
     normal: { min: 1, max: 100, attempts: 7, multiplier: 1.5 },
     hard: { min: 1, max: 200, attempts: 6, multiplier: 2 }
 };
 
+// 每日連勝里程碑。達成新最高連勝時，只會由這份清單觸發一次提示。
+const DAILY_MILESTONES = [
+    { count: 3, key: "dailyBadge3" },
+    { count: 7, key: "dailyBadge7" },
+    { count: 14, key: "dailyBadge14" },
+    { count: 30, key: "dailyBadge30" }
+];
+
+// $ 是簡短的單一元素選擇器；只負責取得第一個符合條件的元素。
 const $ = (selector) => document.querySelector(selector);
+
+// elements 集中保存頁面會使用的 DOM 節點，後續程式只需維護這份參照，
+// 不必在每個函式內重複呼叫 document.querySelector。
 const elements = {
     language: $("#language-toggle"),
     setupForm: $("#setup-form"),
@@ -292,12 +316,17 @@ const elements = {
     dailyStreak: $("#daily-streak"),
     dailyStatus: $("#daily-status"),
     dailyBadge: $("#daily-badge"),
+    milestoneToast: $("#milestone-toast"),
+    milestoneName: $("#milestone-name"),
+    milestoneDismiss: $("#milestone-dismiss"),
     dailyButton: $("#daily-button"),
     dailyButtonLabel: $("#daily-button-label"),
     remainingCount: $("#remaining-count"),
     rangeMeterFill: $("#range-meter-fill")
 };
 
+// dropdowns 描述自訂下拉選單：原生 select 保存實際值，
+// 自訂按鈕與選項清單負責顯示畫面和鍵盤操作。
 const dropdowns = [
     {
         select: elements.mode,
@@ -313,15 +342,19 @@ const dropdowns = [
     }
 ];
 
-let language = "zh";
-let clock = null;
-let round = null;
-let currentPlayers = [];
-let currentFeedback = null;
-let currentNote = null;
-let currentSetupError = null;
-let storageWarning = null;
+let language = "zh"; // 目前介面語言；初始化時預設為繁體中文。
+let clock = null; // 目前回合的計時器識別碼；沒有計時時為 null。
+let round = null; // 目前進行中的回合資料，尚未開始時為 null。
+let currentPlayers = []; // 統計區正在顯示連勝資訊的玩家名稱。
+let currentFeedback = null; // 儲存目前提示內容，以便語言切換時重新翻譯。
+let currentNote = null; // 儲存目前附註內容，用於切換語言後更新文字。
+let currentSetupError = null; // 儲存目前設定錯誤，以便切換語言時保留訊息。
+let storageWarning = null; // localStorage 載入或驗證失敗時的通用提示鍵。
+let milestoneKey = null; // 目前顯示中的里程碑文字鍵。
+let milestoneToastTimer = null; // 自動隱藏里程碑提示的計時器。
+let milestoneHideTimer = null; // 提示淡出動畫結束後真正隱藏元素的計時器。
 
+// 建立一份全新統計資料；每次讀不到紀錄或舊資料格式無效時使用。
 function emptyStats() {
     return {
         rounds: 0,
@@ -335,12 +368,75 @@ function emptyStats() {
             lastAttemptDate: "",
             lastCompletedDate: "",
             streak: 0,
-            bestStreak: 0
+            bestStreak: 0,
+            activeRound: null
         }
     };
 }
 
+function isNonNegativeInteger(value) {
+    // localStorage 可能保存任意資料，因此這裡以型別與範圍驗證統計數字。
+    return Number.isInteger(value) && value >= 0;
+}
+
+function isDateKey(value) {
+    return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function isValidActiveDailyRound(value) {
+    // 只允許正在進行且符合每日規則的回合被還原；
+    // 歷史紀錄數量必須與已猜次數一致，可避免損壞資料被繼續使用。
+    if (
+        !value ||
+        typeof value !== "object" ||
+        Array.isArray(value) ||
+        !isDateKey(value.date) ||
+        typeof value.player !== "string" ||
+        value.player.trim() === "" ||
+        !isNonNegativeInteger(value.attempts) ||
+        value.attempts >= 7 ||
+        !Number.isInteger(value.currentMin) ||
+        !Number.isInteger(value.currentMax) ||
+        value.currentMin < 1 ||
+        value.currentMax > 100 ||
+        value.currentMax < value.currentMin ||
+        !Array.isArray(value.history) ||
+        value.history.length !== value.attempts
+    ) {
+        return false;
+    }
+
+    // 逐筆重算猜測後的上下界，確保儲存的範圍與歷史線索一致。
+    // 同時接受舊版最新優先格式與新版時間順序格式，避免升級時遺失進度。
+    const historyMatchesRange = (entries) => {
+        let currentMin = 1;
+        let currentMax = 100;
+        for (const entry of entries) {
+            if (
+                !entry ||
+                typeof entry !== "object" ||
+                !Number.isInteger(entry.value) ||
+                entry.value < currentMin ||
+                entry.value > currentMax ||
+                (entry.resultKey !== "low" && entry.resultKey !== "high")
+            ) {
+                return false;
+            }
+            if (entry.resultKey === "low") {
+                currentMin = entry.value + 1;
+            } else {
+                currentMax = entry.value - 1;
+            }
+        }
+        return currentMin === value.currentMin && currentMax === value.currentMax;
+    };
+
+    return historyMatchesRange(value.history) ||
+        historyMatchesRange([...value.history].reverse());
+}
+
 function loadStats() {
+    // 所有讀取與解析都可能失敗；呼叫端會捕捉例外並改用空白統計。
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
         return emptyStats();
@@ -349,18 +445,58 @@ function loadStats() {
     const data = JSON.parse(raw);
     if (
         !data ||
-        !Number.isInteger(data.rounds) ||
-        !Number.isInteger(data.wins) ||
-        !Number.isInteger(data.totalGuesses) ||
-        !Number.isInteger(data.bestScore) ||
+        !isNonNegativeInteger(data.rounds) ||
+        !isNonNegativeInteger(data.wins) ||
+        data.wins > data.rounds ||
+        !isNonNegativeInteger(data.totalGuesses) ||
+        !isNonNegativeInteger(data.bestScore) ||
+        (data.bestName !== undefined && typeof data.bestName !== "string") ||
         !Array.isArray(data.leaderboard) ||
-        !Array.isArray(data.streaks)
+        !data.leaderboard.every((entry) =>
+            entry &&
+            typeof entry === "object" &&
+            typeof entry.name === "string" &&
+            entry.name.trim() !== "" &&
+            isNonNegativeInteger(entry.score) &&
+            isNonNegativeInteger(entry.attempts) &&
+            entry.attempts > 0 &&
+            (entry.mode === "solo" || entry.mode === "versus") &&
+            typeof entry.date === "string"
+        ) ||
+        !Array.isArray(data.streaks) ||
+        !data.streaks.every((entry) =>
+            entry &&
+            typeof entry === "object" &&
+            typeof entry.name === "string" &&
+            entry.name.trim() !== "" &&
+            isNonNegativeInteger(entry.count)
+        )
     ) {
         throw new Error("Invalid saved game data.");
     }
-    const savedDaily = data.daily && typeof data.daily === "object" && !Array.isArray(data.daily)
-        ? data.daily
-        : {};
+    if (
+        data.daily !== undefined &&
+        (!data.daily || typeof data.daily !== "object" || Array.isArray(data.daily))
+    ) {
+        throw new Error("Invalid saved daily challenge data.");
+    }
+    const savedDaily = data.daily || {};
+    const activeDailyRound = savedDaily.activeRound === undefined ? null : savedDaily.activeRound;
+    if (
+        (savedDaily.lastAttemptDate !== undefined &&
+            savedDaily.lastAttemptDate !== "" &&
+            !isDateKey(savedDaily.lastAttemptDate)) ||
+        (savedDaily.lastCompletedDate !== undefined &&
+            savedDaily.lastCompletedDate !== "" &&
+            !isDateKey(savedDaily.lastCompletedDate)) ||
+        (savedDaily.streak !== undefined && !isNonNegativeInteger(savedDaily.streak)) ||
+        (savedDaily.bestStreak !== undefined && !isNonNegativeInteger(savedDaily.bestStreak)) ||
+        (activeDailyRound !== null &&
+            (!isValidActiveDailyRound(activeDailyRound) ||
+                activeDailyRound.date !== savedDaily.lastAttemptDate))
+    ) {
+        throw new Error("Invalid saved daily challenge data.");
+    }
     // 舊版紀錄尚未包含每日挑戰欄位，載入時以預設值補齊並保留既有統計。
     const restored = {
         ...emptyStats(),
@@ -371,13 +507,10 @@ function loadStats() {
             streak: Number.isInteger(savedDaily.streak) && savedDaily.streak >= 0 ? savedDaily.streak : 0,
             bestStreak: Number.isInteger(savedDaily.bestStreak) && savedDaily.bestStreak >= 0
                 ? savedDaily.bestStreak
-                : 0
+                : 0,
+            activeRound: activeDailyRound
         }
     };
-    const today = getLocalDateKey();
-    if (restored.daily.lastAttemptDate === today && restored.daily.lastCompletedDate !== today) {
-        restored.daily.streak = 0;
-    }
     return restored;
 }
 
@@ -385,12 +518,14 @@ let stats;
 try {
     stats = loadStats();
 } catch (error) {
+    // 儲存資料損毀時不阻擋遊戲啟動，僅記錄錯誤並在介面提示。
     console.error(error);
     stats = emptyStats();
     storageWarning = "loadError";
 }
 
 function text(key, values = {}) {
+    // 從目前語言取得模板，再逐一把 {名稱} 佔位符替換為實際值。
     let result = COPY[language][key];
     for (const [name, value] of Object.entries(values)) {
         result = result.split(`{${name}}`).join(String(value));
@@ -398,7 +533,37 @@ function text(key, values = {}) {
     return result;
 }
 
+function showMilestoneToast(key) {
+    // 顯示里程碑時先清除舊計時，避免前一個提示提早或延後隱藏。
+    milestoneKey = key;
+    elements.milestoneName.textContent = text(key);
+    elements.milestoneToast.hidden = false;
+    window.clearTimeout(milestoneHideTimer);
+    elements.milestoneToast.classList.remove("is-visible");
+    window.requestAnimationFrame(() => {
+        if (!elements.milestoneToast.hidden) {
+            elements.milestoneToast.classList.add("is-visible");
+        }
+    });
+    window.clearTimeout(milestoneToastTimer);
+    milestoneToastTimer = window.setTimeout(hideMilestoneToast, 6000);
+}
+
+function hideMilestoneToast() {
+    window.clearTimeout(milestoneToastTimer);
+    window.clearTimeout(milestoneHideTimer);
+    milestoneToastTimer = null;
+    milestoneKey = null;
+    elements.milestoneToast.classList.remove("is-visible");
+    milestoneHideTimer = window.setTimeout(() => {
+        if (!elements.milestoneToast.classList.contains("is-visible")) {
+            elements.milestoneToast.hidden = true;
+        }
+    }, 240);
+}
+
 function setFeedback(key, values = {}, kind = "") {
+    // feedback 不只更新畫面，也保存資料供 updateLanguage() 切換語言時重譯。
     currentFeedback = { key, values, kind };
     elements.feedback.textContent = text(key, values);
     elements.feedback.dataset.kind = kind;
@@ -422,6 +587,7 @@ function setNote(key, values = {}) {
 }
 
 function setSetupLocked(locked) {
+    // 回合開始後暫時鎖定設定欄位，避免遊戲進行中改變規則。
     for (const control of elements.setupForm.querySelectorAll("input, select, button")) {
         control.disabled = locked;
     }
@@ -443,6 +609,10 @@ function updateLanguage() {
 
     elements.language.textContent = text("languageButton");
     elements.language.setAttribute("aria-label", text("languageToggle"));
+    elements.milestoneDismiss.setAttribute("aria-label", text("dismissMilestone"));
+    if (milestoneKey) {
+        elements.milestoneName.textContent = text(milestoneKey);
+    }
     elements.startLabel.textContent = text(round ? "playAgain" : "startGame");
     if (round) {
         renderRange();
@@ -472,12 +642,15 @@ function updateLanguage() {
 }
 
 function updateSetupVisibility() {
+    // 雙人模式、自訂難度與計時模式只在相關選項啟用時顯示對應欄位。
     elements.playerTwoField.hidden = elements.mode.value !== "versus";
     elements.customFields.hidden = elements.difficulty.value !== "custom";
     elements.timerSecondsField.hidden = !elements.timerEnabled.checked;
 }
 
 function syncDropdown(dropdown) {
+    // 將隱藏的原生 select 目前值同步到畫面上的自訂下拉文字，
+    // 同時更新每個選項的 aria-selected 狀態供輔助工具使用。
     const selectedOption = [...dropdown.menu.querySelectorAll("[data-value]")]
         .find((option) => option.dataset.value === dropdown.select.value);
     if (selectedOption) {
@@ -494,6 +667,8 @@ function syncDropdowns() {
 }
 
 function closeDropdown(dropdown, returnFocus = false) {
+    // 關閉時同時設定視覺狀態、無障礙屬性與 inert，
+    // 可確保選項不再接收滑鼠或鍵盤操作。
     dropdown.trigger.setAttribute("aria-expanded", "false");
     dropdown.menu.setAttribute("aria-hidden", "true");
     dropdown.menu.dataset.open = "false";
@@ -504,6 +679,7 @@ function closeDropdown(dropdown, returnFocus = false) {
 }
 
 function openDropdown(dropdown, focusIndex = null) {
+    // 開啟前先關閉其他下拉選單，確保頁面一次只會展開一個選項清單。
     dropdowns.forEach((other) => {
         if (other !== dropdown) {
             closeDropdown(other);
@@ -534,6 +710,8 @@ function selectDropdownOption(dropdown, option) {
 }
 
 function handleDropdownKeydown(event, dropdown, onOption = false) {
+    // 分別處理觸發按鈕與選項兩種焦點：
+    // 前者負責展開清單，後者負責移動、選取與關閉。
     const options = [...dropdown.menu.querySelectorAll("[role=option]")];
     const currentIndex = options.indexOf(document.activeElement);
 
@@ -570,6 +748,7 @@ function handleDropdownKeydown(event, dropdown, onOption = false) {
 }
 
 function initializeDropdown(dropdown) {
+    // 為自訂下拉綁定滑鼠與鍵盤操作；原生 select 仍保留以同步實際設定值。
     dropdown.trigger.addEventListener("click", () => {
         if (dropdown.trigger.getAttribute("aria-expanded") === "true") {
             closeDropdown(dropdown);
@@ -592,6 +771,7 @@ function initializeDropdown(dropdown) {
 }
 
 function getPlayerNames() {
+    // 玩家名稱驗證會直接移動焦點並顯示對應錯誤，方便使用者立即修正。
     const first = elements.playerOne.value.trim();
     const second = elements.playerTwo.value.trim();
 
@@ -619,6 +799,8 @@ function getPlayerNames() {
 }
 
 function getRules() {
+    // 規則來源有預設難度與自訂難度兩種；
+    // 無論來源為何，都會最後統一附加計時設定。
     let rules;
     if (elements.difficulty.value === "custom") {
         const min = Number(elements.customMin.value);
@@ -670,6 +852,7 @@ function startRound(event) {
 }
 
 function getLocalDateKey(date = new Date()) {
+    // 使用本地年月日而非 toISOString()，避免時區讓午夜附近的日期提前一天。
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
@@ -677,6 +860,7 @@ function getLocalDateKey(date = new Date()) {
 }
 
 function getPreviousDateKey(dateKey) {
+    // 從安全格式的日期字串建立前一天；使用本地時間可正確處理日光節約等情況。
     const [year, month, day] = dateKey.split("-").map(Number);
     return getLocalDateKey(new Date(year, month - 1, day - 1));
 }
@@ -716,11 +900,11 @@ function startDailyChallenge() {
         challengeDate
     );
     stats.daily.lastAttemptDate = challengeDate;
-    // 開始前先保存今日已使用狀態，避免重新整理後再次取得挑戰機會。
-    saveStats();
+    persistDailyRound();
 }
 
 function beginRound(rules, players, dailyDate = null) {
+    // 開始新回合前先停止舊計時器，並重建答案、範圍、猜測紀錄與回合狀態。
     stopClock();
     currentPlayers = players;
     currentNote = null;
@@ -771,7 +955,8 @@ function beginRound(rules, players, dailyDate = null) {
     beginTurn();
 }
 
-function beginTurn() {
+function beginTurn(preserveTimer = false) {
+    // 每位輪流玩家開始一回合時重置輸入與計時，但可以保留提示操作後的剩餘時間。
     if (!round || !round.active) {
         return;
     }
@@ -783,7 +968,9 @@ function beginTurn() {
     elements.hintButton.disabled = round.hintsLeft === 0;
 
     if (round.rules.timerSeconds) {
-        round.remainingSeconds = round.rules.timerSeconds;
+        if (!preserveTimer) {
+            round.remainingSeconds = round.rules.timerSeconds;
+        }
         renderTimer();
         clock = window.setInterval(() => {
             round.remainingSeconds = Math.max(0, round.remainingSeconds - 1);
@@ -799,7 +986,86 @@ function beginTurn() {
     elements.turnPrompt.textContent = text("turnPrompt", { name: player });
 }
 
+function persistDailyRound() {
+    // 每次有效猜測後保存每日回合的必要狀態；
+    // 完成或達到猜測上限時不再保存，以免重新整理後誤以為回合仍可繼續。
+    if (!round || !round.dailyDate || round.attempts >= round.rules.attempts) {
+        return;
+    }
+
+    stats.daily.activeRound = {
+        date: round.dailyDate,
+        player: round.players[0],
+        attempts: round.attempts,
+        currentMin: round.currentMin,
+        currentMax: round.currentMax,
+        // 儲存猜測順序時使用時間順序，還原時再反轉給畫面用的最新優先清單。
+        history: [...round.history].reverse().map(({ value, resultKey }) => ({ value, resultKey }))
+    };
+    saveStats();
+}
+
+function restoreDailyRound() {
+    // 頁面重新載入時還原今天未完成的每日挑戰。
+    // 若本機紀錄是過去日期，則清除進度並依情況重置連勝。
+    const activeDailyRound = stats.daily.activeRound;
+    if (!activeDailyRound) {
+        return;
+    }
+
+    const today = getLocalDateKey();
+    if (activeDailyRound.date !== today) {
+        stats.daily.activeRound = null;
+        if (activeDailyRound.date < today) {
+            stats.daily.streak = 0;
+        }
+        saveStats();
+        renderStats();
+        renderDailyChallenge();
+        return;
+    }
+
+    beginRound(
+        { min: 1, max: 100, attempts: 7, multiplier: 2, timerSeconds: 0 },
+        [activeDailyRound.player],
+        activeDailyRound.date
+    );
+    // 舊版紀錄以最新優先保存；新版以時間順序保存。
+    // 先重算哪種順序能對應目前上下界，再轉回畫面使用的最新優先格式。
+    const historyMatchesRange = (entries) => {
+        let currentMin = 1;
+        let currentMax = 100;
+        for (const entry of entries) {
+            if (entry.resultKey === "low") {
+                currentMin = entry.value + 1;
+            } else {
+                currentMax = entry.value - 1;
+            }
+        }
+        return currentMin === activeDailyRound.currentMin &&
+            currentMax === activeDailyRound.currentMax;
+    };
+    const chronologicalHistory = historyMatchesRange(activeDailyRound.history)
+        ? activeDailyRound.history
+        : [...activeDailyRound.history].reverse();
+    round.attempts = activeDailyRound.attempts;
+    round.turns = activeDailyRound.attempts;
+    round.currentMin = activeDailyRound.currentMin;
+    round.currentMax = activeDailyRound.currentMax;
+    round.possibleAnswers = Array.from(
+        { length: round.currentMax - round.currentMin + 1 },
+        (_, index) => round.currentMin + index
+    );
+    round.history = chronologicalHistory.map((entry) => ({ ...entry })).reverse();
+    elements.attemptsValue.textContent = `${round.attempts} / ${round.rules.attempts}`;
+    setFeedback("makeGuess");
+    renderRange();
+    renderHistory();
+    renderTurn();
+}
+
 function renderTurn() {
+    // 依 turns 取餘數決定輪到哪位玩家；單人模式永遠只會取得唯一玩家。
     if (!round) {
         return;
     }
@@ -840,6 +1106,7 @@ function renderTimer() {
 }
 
 function stopClock() {
+    // 送出猜測、使用提示或結束回合前都會呼叫此函式，避免舊計時器持續觸發。
     if (clock !== null) {
         window.clearInterval(clock);
         clock = null;
@@ -847,6 +1114,7 @@ function stopClock() {
 }
 
 function addHistory(value, resultKey) {
+    // 新紀錄放到陣列最前方，再限制最多保留八筆，畫面呈現最近事件優先。
     round.history.unshift({ value, resultKey });
     round.history = round.history.slice(0, 8);
     renderHistory();
@@ -883,8 +1151,15 @@ function renderHistory() {
 }
 
 function submitGuess(event) {
+    // 驗證後才計入次數；任何空值、非整數或超出目前範圍的輸入都視為無效。
     event.preventDefault();
     if (!round || !round.active) {
+        return;
+    }
+    // 計時零秒時不得搶在計時區間處理函式前送出有效猜測。
+    if (round.rules.timerSeconds && round.remainingSeconds <= 0) {
+        stopClock();
+        handleTimeout();
         return;
     }
 
@@ -904,6 +1179,7 @@ function submitGuess(event) {
     stopClock();
     const player = round.players[round.turns % round.players.length];
     round.attempts++;
+    // 猜對時先記錄結果再結算分數；猜錯時縮小下界或上界並進入下一位玩家。
     addHistory(guess, guess === round.answer ? "correct" : guess < round.answer ? "low" : "high");
     elements.attemptsValue.textContent = `${round.attempts} / ${round.rules.attempts}`;
 
@@ -921,10 +1197,12 @@ function submitGuess(event) {
         round.possibleAnswers = round.possibleAnswers.filter((answer) => answer < guess);
     }
     renderRange();
+    persistDailyRound();
     moveToNextTurn();
 }
 
 function handleTimeout() {
+    // 計時結束會消耗一次猜測，但不變更目前可猜範圍。
     if (!round || !round.active) {
         return;
     }
@@ -936,6 +1214,7 @@ function handleTimeout() {
 }
 
 function moveToNextTurn() {
+    // 猜測次數到上限會結束回合，否則輪轉到下一位玩家並重新啟動計時。
     if (round.attempts >= round.rules.attempts) {
         finishRound(null, 0);
         return;
@@ -946,6 +1225,8 @@ function moveToNextTurn() {
 }
 
 function useHint() {
+    // 提示不消耗猜測次數，但可能會縮小候選範圍。
+    // 每局最多兩次：第一次提示奇偶，第二次提示中點左右區間。
     if (!round || !round.active) {
         return;
     }
@@ -980,11 +1261,12 @@ function useHint() {
     elements.hintButton.disabled = round.hintsLeft === 0;
     setNote("hintsRemaining", { count: round.hintsLeft });
 
-    if (round.players.length > 1) {
+    const preserveTimer = round.players.length === 1;
+    if (!preserveTimer) {
         round.turns++;
         renderTurn();
     }
-    beginTurn();
+    beginTurn(preserveTimer);
 }
 
 function getStreak(name) {
@@ -1003,6 +1285,7 @@ function setStreak(name, count) {
 }
 
 function finishRound(winner, remainingSeconds) {
+    // 結算時先停止計時、更新完成局數，再處理每日連勝、分數與排行榜。
     if (!round || !round.active) {
         return;
     }
@@ -1021,8 +1304,11 @@ function finishRound(winner, remainingSeconds) {
     elements.playArea.dataset.outcome = winner ? "won" : "lost";
 
     let dailyBonus = 0;
+    let unlockedMilestone = null;
     if (round.dailyDate) {
+        // 每日挑戰每天只領一次獎勵；連勝只會在連續兩天完成時累加。
         stats.daily.lastAttemptDate = round.dailyDate;
+        stats.daily.activeRound = null;
         if (winner) {
             const alreadyCompleted = stats.daily.lastCompletedDate === round.dailyDate;
             if (!alreadyCompleted) {
@@ -1031,7 +1317,12 @@ function finishRound(winner, remainingSeconds) {
                     ? stats.daily.streak + 1
                     : 1;
                 stats.daily.lastCompletedDate = round.dailyDate;
+                const previousBestStreak = stats.daily.bestStreak;
                 stats.daily.bestStreak = Math.max(stats.daily.bestStreak, stats.daily.streak);
+                unlockedMilestone = DAILY_MILESTONES.find((milestone) =>
+                    previousBestStreak < milestone.count &&
+                    stats.daily.bestStreak >= milestone.count
+                ) || null;
                 dailyBonus = 250;
             }
         } else {
@@ -1040,6 +1331,7 @@ function finishRound(winner, remainingSeconds) {
     }
 
     if (winner) {
+        // 分數由剩餘猜測、難度倍率、連勝倍率與剩餘秒數綜合計算。
         stats.wins++;
         const previousStreak = getStreak(winner);
         const streakMultiplier = 1 + Math.min(previousStreak, 10) * 0.1;
@@ -1102,9 +1394,13 @@ function finishRound(winner, remainingSeconds) {
     renderLeaderboard();
     renderDailyChallenge();
     saveStats();
+    if (unlockedMilestone) {
+        showMilestoneToast(unlockedMilestone.key);
+    }
 }
 
 function saveStats() {
+    // 儲存失敗不應中斷遊戲流程，因此捕捉例外並在畫面顯示錯誤。
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
     } catch (error) {
@@ -1150,6 +1446,7 @@ function renderLeaderboard() {
 }
 
 function renderDailyChallenge() {
+    // 每日卡片會依目前回合、今日是否已完成及今天是否已嘗試來決定狀態。
     const today = getLocalDateKey();
     const isDailyRound = Boolean(round && round.active && round.dailyDate);
     const anotherRoundActive = Boolean(round && round.active && !round.dailyDate);
@@ -1198,13 +1495,7 @@ function renderDailyChallenge() {
         elements.dailyButton.disabled = false;
     }
 
-    const milestones = [
-        { count: 3, key: "dailyBadge3" },
-        { count: 7, key: "dailyBadge7" },
-        { count: 14, key: "dailyBadge14" },
-        { count: 30, key: "dailyBadge30" }
-    ];
-    const nextMilestone = milestones.find((milestone) => stats.daily.bestStreak < milestone.count);
+    const nextMilestone = DAILY_MILESTONES.find((milestone) => stats.daily.bestStreak < milestone.count);
     if (nextMilestone) {
         elements.dailyBadge.textContent = text("dailyBadgeProgress", {
             count: nextMilestone.count - stats.daily.bestStreak,
@@ -1212,11 +1503,12 @@ function renderDailyChallenge() {
         });
     } else {
         elements.dailyBadge.textContent = text("dailyBadgeEarned", {
-            badge: text(milestones[milestones.length - 1].key)
+            badge: text(DAILY_MILESTONES[DAILY_MILESTONES.length - 1].key)
         });
     }
 }
 
+// 語言切換只改變目前語言旗標；updateLanguage() 負責更新所有會顯示文字的節點。
 elements.language.addEventListener("click", () => {
     language = language === "zh" ? "en" : "zh";
     updateLanguage();
@@ -1224,6 +1516,7 @@ elements.language.addEventListener("click", () => {
 
 initializeDropdown(dropdowns[0]);
 initializeDropdown(dropdowns[1]);
+// 設定欄位變更時同步顯示相關欄位與自訂下拉文字。
 elements.mode.addEventListener("change", () => {
     updateSetupVisibility();
     syncDropdown(dropdowns[0]);
@@ -1237,8 +1530,10 @@ elements.setupForm.addEventListener("submit", startRound);
 elements.guessForm.addEventListener("submit", submitGuess);
 elements.hintButton.addEventListener("click", useHint);
 elements.dailyButton.addEventListener("click", startDailyChallenge);
+elements.milestoneDismiss.addEventListener("click", hideMilestoneToast);
 
 document.addEventListener("pointerdown", (event) => {
+    // 點擊下拉選單以外的區域時關閉所有選單，提供常見的外部點擊行為。
     if (!event.target.closest("[data-dropdown]")) {
         dropdowns.forEach((dropdown) => closeDropdown(dropdown));
     }
@@ -1250,12 +1545,17 @@ renderStats();
 renderLeaderboard();
 renderDailyChallenge();
 
+// 儲存資料載入失敗時優先顯示載入錯誤；瀏覽器不支援儲存時顯示替代提示。
 if (storageWarning) {
     setFeedback(storageWarning, {}, "error");
 } else if (!("localStorage" in window)) {
     setFeedback("unavailableStorage", {}, "error");
 }
 
+restoreDailyRound();
+
+// Service Worker 只在安全且非本機檔案協定的環境註冊。
+// 註冊失敗不影響一般遊戲操作，僅記錄錯誤供除錯。
 if ("serviceWorker" in navigator && window.isSecureContext && location.protocol !== "file:") {
     window.addEventListener("load", () => {
         navigator.serviceWorker.register("./service-worker.js").catch((error) => {

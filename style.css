@@ -1,3 +1,8 @@
+/*
+ * 全站共用設計變數：顏色、陰影、圓角與字體集中在這裡，讓元件共用一致的視覺語言。
+ * --accent 用於主要操作，--accent-text 用於強調文字；兩者分開可維持文字對比。
+ * 檔案末端的像素主題層會重新指定部分變數，作為目前畫面的最終配色與形狀設定。
+ */
 :root {
     color-scheme: light;
     --page: #f4f1e9;
@@ -20,6 +25,10 @@
     --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 }
 
+/*
+ * 基礎深色配色：在通用樣式層回應作業系統外觀偏好。
+ * 像素主題在檔案末端固定使用自己的深色調色盤，避免元件因系統設定改變主題色。
+ */
 @media (prefers-color-scheme: dark) {
     :root {
         color-scheme: dark;
@@ -62,6 +71,10 @@ body {
     transition: background-color 180ms ease, color 180ms ease;
 }
 
+/*
+ * 背景裝飾固定在視窗後方，不接受滑鼠事件，也不參與版面排版。
+ * orb 只負責柔和的環境色；後續主題層會將它們改成像素方塊。
+ */
 .ambient-background {
     position: fixed;
     z-index: 0;
@@ -91,6 +104,7 @@ body {
     opacity: 0.7;
 }
 
+/* 只在使用者未要求減少動態效果時，才執行背景漂移動畫。 */
 @media (prefers-reduced-motion: no-preference) {
     .ambient-orb-one {
         animation: ambient-drift-one 18s ease-in-out infinite alternate;
@@ -123,6 +137,10 @@ body {
     }
 }
 
+/*
+ * 全域基礎：表單控制項沿用頁面字體，互動元素使用一致且可見的鍵盤焦點框。
+ * [hidden] 需覆寫元件的 display 宣告，確保 HTML 隱藏狀態不會被版面規則蓋過。
+ */
 button,
 input,
 select {
@@ -145,6 +163,7 @@ a:focus-visible {
     display: none !important;
 }
 
+/* 主容器限制桌面閱讀寬度，並以縱向 flex 讓頁尾留在頁面內容之後。 */
 .page-shell {
     position: relative;
     z-index: 1;
@@ -155,6 +174,7 @@ a:focus-visible {
     flex-direction: column;
 }
 
+/* 頁首品牌與語言切換採兩端排列；語言按鈕文字由 app.js 隨介面語言更新。 */
 .topbar {
     min-height: 82px;
     display: flex;
@@ -222,6 +242,10 @@ main {
     flex: 1;
 }
 
+/*
+ * 首屏介紹區將標題與右側提示印記分開，桌面時靠底對齊以形成不對稱的視覺重心。
+ * 小螢幕會在後面的 media query 隱藏印記，避免擠壓標題與說明文字。
+ */
 .intro {
     min-height: 220px;
     padding: 36px 0 30px;
@@ -288,6 +312,10 @@ main {
     letter-spacing: 0.08em;
 }
 
+/*
+ * 主內容以遊戲面板為主、統計資訊為輔；minmax(0, ...) 避免長文字撐破欄寬。
+ * 820px 以下改為單欄，資訊面板再依可用寬度排列。
+ */
 .content-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.75fr) minmax(250px, 0.75fr);
@@ -296,6 +324,7 @@ main {
     padding-bottom: 64px;
 }
 
+/* 遊戲面板承載設定與進行中狀態；以 min-width: 0 防止表單內容造成水平溢出。 */
 .game-panel {
     min-width: 0;
     padding: clamp(28px, 4vw, 44px);
@@ -325,6 +354,7 @@ main {
     letter-spacing: -0.04em;
 }
 
+/* 回合狀態色由 app.js 寫入 data-state，分別表示等待、進行中、成功與失敗。 */
 .round-chip {
     padding: 8px 13px;
     border: 1px solid var(--line);
@@ -349,6 +379,10 @@ main {
     color: var(--danger);
 }
 
+/*
+ * 每日挑戰獨立於一般回合設定；data-state 由 app.js 控制，標示 ready、active、
+ * complete 或 ended。左側色條提供狀態辨識，窄螢幕時按鈕會移到內容下方。
+ */
 .daily-challenge {
     margin-bottom: 30px;
     padding: 21px 22px;
@@ -424,6 +458,116 @@ main {
     opacity: 0.68;
 }
 
+/*
+ * 里程碑提示固定在視窗上方，初始不可見且不攔截點擊；
+ * .is-visible 由 app.js 加上，負責進場動畫與恢復互動。
+ */
+.milestone-toast {
+    position: fixed;
+    z-index: 5;
+    top: max(18px, env(safe-area-inset-top));
+    left: 50%;
+    width: min(440px, calc(100vw - 32px));
+    padding: 15px 16px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 13px;
+    border: 1px solid var(--success);
+    border-radius: 14px;
+    color: var(--text);
+    background: var(--surface);
+    box-shadow: 0 18px 50px rgb(52 39 27 / 18%);
+    opacity: 0;
+    transform: translate(-50%, -18px) scale(0.96);
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 280ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.milestone-toast.is-visible {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+    pointer-events: auto;
+    animation: milestone-pop 460ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+/* transform 與 opacity 避免動畫觸發布局重算；像素主題會把 easing 改為階梯式。 */
+@keyframes milestone-pop {
+    0% {
+        opacity: 0;
+        transform: translate(-50%, -22px) scale(0.92);
+    }
+
+    68% {
+        opacity: 1;
+        transform: translate(-50%, 2px) scale(1.025);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
+    }
+}
+
+.milestone-toast-mark {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    color: var(--success);
+    background: var(--surface-raised);
+    background: color-mix(in srgb, var(--success) 12%, var(--surface));
+    font-size: 21px;
+}
+
+.milestone-toast-copy {
+    min-width: 0;
+}
+
+.milestone-toast-copy p {
+    margin: 0;
+}
+
+.milestone-toast-title {
+    color: var(--success);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+}
+
+.milestone-toast-copy strong {
+    display: block;
+    margin-top: 2px;
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.milestone-toast-message {
+    margin-top: 2px !important;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.milestone-toast-dismiss {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    color: var(--muted);
+    background: transparent;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.milestone-toast-dismiss:hover {
+    color: var(--text);
+    background: var(--surface-raised);
+}
+
 .button-arrow {
     font-size: 18px;
     line-height: 1;
@@ -434,11 +578,16 @@ main {
     transform: translate(2px, -2px);
 }
 
+/*
+ * 設定表單負責模式、難度、玩家、自訂範圍與計時器選項。
+ * 底部分隔線明確區分「開始前設定」與下方的遊戲狀態。
+ */
 .setup-form {
     padding-bottom: 30px;
     border-bottom: 1px solid var(--line);
 }
 
+/* 表單欄位使用 minmax(0, 1fr)，讓兩欄能收縮而不被長標籤或輸入值撐開。 */
 .setup-grid,
 .custom-fields {
     display: grid;
@@ -455,6 +604,7 @@ main {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* 所有輸入欄位共用標籤、間距與對比；輸入尺寸也會在行動版調整。 */
 .field {
     min-width: 0;
     display: grid;
@@ -483,6 +633,10 @@ main {
     border-color: var(--muted);
 }
 
+/*
+ * 自訂下拉選單由原生 select 保留表單值，button/listbox 提供一致外觀與鍵盤操作。
+ * app.js 會同步兩者的選取值、aria-expanded、aria-selected 與 data-open 狀態。
+ */
 .dropdown-control {
     position: relative;
 }
@@ -605,6 +759,7 @@ main {
     opacity: 1;
 }
 
+/* 計時開關、秒數欄位與開始按鈕在寬螢幕同列，小螢幕允許換行。 */
 .setup-footer {
     min-height: 54px;
     margin-top: 24px;
@@ -614,6 +769,10 @@ main {
     gap: 18px;
 }
 
+/*
+ * checkbox 本體縮小並裁切，但仍留在可存取樹與鍵盤焦點順序中；
+ * 相鄰的 .toggle-track 依 :checked 狀態繪製開關外觀。
+ */
 .timer-option {
     display: inline-flex;
     align-items: center;
@@ -680,6 +839,7 @@ main {
     height: 42px;
 }
 
+/* 按鈕基礎樣式集中處理尺寸、對齊與按下回饋；不同層級只覆寫顏色與邊框。 */
 .button {
     min-height: 50px;
     padding: 0 20px;
@@ -729,6 +889,10 @@ main {
     font-size: 14px;
 }
 
+/*
+ * ready-state 只在尚未開始回合時顯示；app.js 開始遊戲後會隱藏它並展開 play-area。
+ * orbit 是純裝飾，不承載遊戲資訊。
+ */
 .ready-state {
     min-height: 220px;
     padding: 34px 2px 6px;
@@ -768,10 +932,15 @@ main {
     line-height: 1.8;
 }
 
+/*
+ * 進行中遊戲區：答案範圍、次數、倒數、提示、回饋與猜測紀錄皆由 app.js 更新。
+ * DOM 節點的 id 供腳本讀寫，樣式不要依賴或覆蓋其 hidden/disabled 狀態。
+ */
 .play-area {
     padding-top: 30px;
 }
 
+/* 回合摘要將範圍、猜測次數與可選計時器分欄顯示；行動版改為平均分散。 */
 .round-meta {
     display: flex;
     align-items: start;
@@ -795,6 +964,10 @@ main {
     font-weight: 700;
 }
 
+/*
+ * 剩餘範圍以文字與進度條雙重呈現；app.js 依實際候選答案數更新填滿寬度，
+ * 不只依數字區間估算，因此奇偶提示也會反映在進度上。
+ */
 .range-meter {
     margin-top: 21px;
     padding: 14px 16px;
@@ -842,6 +1015,7 @@ main {
     color: var(--danger);
 }
 
+/* 當前玩家提示與回合序號固定放在輸入區上方，方便雙人輪流時辨認輪次。 */
 .turn-line {
     min-height: 84px;
     margin: 28px 0 18px;
@@ -865,6 +1039,7 @@ main {
     font-weight: 650;
 }
 
+/* 猜測輸入與提交按鈕桌面並排；行動版堆疊以保留足夠的觸控寬度。 */
 .guess-form {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -883,6 +1058,7 @@ main {
     min-height: 60px;
 }
 
+/* 提示按鈕與剩餘提示說明分置兩側；提示數量由 app.js 更新。 */
 .play-actions {
     min-height: 62px;
     display: flex;
@@ -923,6 +1099,10 @@ main {
     text-align: right;
 }
 
+/*
+ * feedback 使用 aria-live 播報結果；data-kind 控制成功/錯誤顏色，
+ * play-area 的 data-outcome 則控制回合結束時的短動畫。
+ */
 .feedback {
     min-height: 30px;
     margin: 8px 0 20px;
@@ -947,6 +1127,7 @@ main {
     animation: round-loss 320ms ease-out both;
 }
 
+/* 成功與失敗使用不同幅度的回饋動畫；減少動態效果的設定會在檔案末端覆蓋它們。 */
 @keyframes round-win {
     0% {
         opacity: 0.35;
@@ -978,6 +1159,10 @@ main {
     }
 }
 
+/*
+ * 猜測紀錄以清單呈現，新增項目透過 appear 輕微進場。
+ * 每筆項目的 data-result 由 app.js 設定，區分答對、未命中與超時。
+ */
 .history-section {
     padding-top: 21px;
     border-top: 1px solid var(--line);
@@ -1052,11 +1237,13 @@ main {
     font-size: 12px;
 }
 
+/* 側欄統計與排行榜在桌面獨立成欄，較窄寬度會與主遊戲區合併排列。 */
 .side-panel {
     min-width: 0;
     padding: 12px 0 0 4px;
 }
 
+/* 統計數字由本機儲存紀錄計算；突出最高分，其餘項目維持次要層級。 */
 .stats-section {
     padding-bottom: 32px;
     border-bottom: 1px solid var(--line);
@@ -1121,6 +1308,7 @@ main {
     letter-spacing: 0.08em;
 }
 
+/* 排行榜由 app.js 建立清單項目；名次使用 CSS counter，不必額外寫入排名文字。 */
 .leaderboard-section {
     padding-top: 28px;
 }
@@ -1180,6 +1368,7 @@ main {
     line-height: 1.8;
 }
 
+/* 頁尾只保留品牌與一句提示，與頁首使用同一分隔線及等寬字體。 */
 .footer {
     min-height: 62px;
     display: flex;
@@ -1196,6 +1385,7 @@ main {
     letter-spacing: 0.08em;
 }
 
+/* 清單項目的短暫淡入只改變合成屬性，避免影響周圍元素尺寸。 */
 @keyframes appear {
     from {
         opacity: 0;
@@ -1207,6 +1397,10 @@ main {
     }
 }
 
+/*
+ * 平板斷點：主欄改單欄，側欄的統計與排行榜仍並排，充分使用可用寬度。
+ * 寬度再縮小時，第二個斷點會將側欄也改為單欄。
+ */
 @media (max-width: 820px) {
     .page-shell {
         width: min(680px, calc(100% - 40px));
@@ -1245,6 +1439,10 @@ main {
     }
 }
 
+/*
+ * 手機斷點：收窄外距與面板內距、堆疊表單欄位和主要按鈕，
+ * 並隱藏只作裝飾的 intro-stamp，降低小螢幕的垂直與水平負擔。
+ */
 @media (max-width: 560px) {
     .page-shell {
         width: calc(100% - 32px);
@@ -1406,6 +1604,10 @@ main {
     }
 }
 
+/*
+ * 無障礙偏好：使用者要求減少動態時，將動畫與轉場縮至近乎瞬間，
+ * 同時關閉平滑捲動，保留狀態變化但不造成持續或突兀的移動。
+ */
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -1415,5 +1617,422 @@ main {
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         transition-delay: 0s !important;
+    }
+}
+
+/*
+ * 像素街機主題覆寫層：放在基礎元件樣式之後，確保調色盤、方角與像素造型優先。
+ * 主色採深藍底與螢光綠，所有元件沿用同一組 tokens；這層不改變版面或互動狀態。
+ */
+:root {
+    color-scheme: dark;
+    --page: #101725;
+    --surface: #1b2636;
+    --surface-raised: #243246;
+    --text: #f3efd9;
+    --muted: #a7b5c5;
+    --line: #40536b;
+    --accent: #d7f16b;
+    --accent-ink: #101725;
+    --accent-text: #d7f16b;
+    --accent-hover: #e6ff83;
+    --ambient-glow: rgb(215 241 107 / 18%);
+    --danger: #ff7185;
+    --success: #93df8a;
+    --shadow: 6px 6px 0 #080d15;
+    --radius-panel: 0;
+    --radius-control: 0;
+    --font-sans: "Cascadia Mono", "Cascadia Code", "Noto Sans Mono CJK TC", "Consolas", "Microsoft JhengHei", monospace;
+    --font-mono: "Cascadia Mono", "Cascadia Code", "Consolas", monospace;
+}
+
+/* 淡網格提供像素畫布質感；背景尺寸固定，不會隨內容縮放造成格線跳動。 */
+body {
+    background-color: var(--page);
+    background-image:
+        linear-gradient(rgb(166 190 214 / 4%) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(166 190 214 / 4%) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+/* 細橫線模擬螢幕掃描線，透明度刻意壓低，避免干擾文字閱讀。 */
+.ambient-background {
+    background: repeating-linear-gradient(
+        0deg,
+        transparent 0 3px,
+        rgb(0 0 0 / 12%) 3px 4px
+    );
+    opacity: 0.32;
+}
+
+/*
+ * 將原本的柔光圓形改成固定方塊群組，box-shadow 每一格形成像素裝飾，
+ * 並停用漂移動畫，避免背景移動破壞像素網格的穩定感。
+ */
+.ambient-orb {
+    width: 8px;
+    height: 8px;
+    border-radius: 0;
+    background: var(--accent);
+    opacity: 0.55;
+    box-shadow:
+        16px 0 0 var(--accent),
+        32px 0 0 var(--accent),
+        0 16px 0 var(--accent),
+        32px 16px 0 var(--accent),
+        16px 32px 0 var(--accent);
+    animation: none !important;
+}
+
+.ambient-orb-one {
+    top: 17%;
+    left: 7%;
+}
+
+.ambient-orb-two {
+    right: 9%;
+    bottom: 17%;
+    width: 8px;
+    opacity: 0.32;
+}
+
+/* 頁首與頁尾使用同一邊框色，將內容區塊整合在一致的深色畫面中。 */
+.topbar,
+.footer {
+    border-color: var(--line);
+}
+
+.topbar {
+    border-bottom-width: 2px;
+}
+
+/*
+ * 像素元件共用零圓角；集中列出可避免某些控制項沿用基礎層的膠囊形狀。
+ * 這裡只處理外觀，互動狀態與 ARIA 屬性仍由原本元件規則及 app.js 管理。
+ */
+.brand-mark,
+.language-toggle,
+.round-chip,
+.daily-challenge,
+.milestone-toast,
+.milestone-toast-mark,
+.milestone-toast-dismiss,
+.field input,
+.field select,
+.dropdown-trigger,
+.dropdown-menu,
+.dropdown-option,
+.toggle-track,
+.button,
+.ready-orbit,
+.ready-orbit span,
+.range-meter,
+.range-meter-track,
+.guess-history li {
+    border-radius: 0;
+}
+
+/* 品牌方塊與右下硬陰影呼應街機按鍵，不使用模糊陰影以維持銳利邊緣。 */
+.brand-mark {
+    border: 2px solid var(--accent-ink);
+    box-shadow: 3px 3px 0 #080d15;
+    image-rendering: pixelated;
+}
+
+/* 語言切換維持明確的方框按鈕，與遊戲中的操作按鍵使用相同像素陰影。 */
+.language-toggle {
+    min-width: 76px;
+    border: 2px solid var(--line);
+    background: var(--surface);
+    box-shadow: 3px 3px 0 #080d15;
+}
+
+.language-toggle:hover {
+    border-color: var(--accent);
+    background: var(--surface-raised);
+    transform: translate(-1px, -1px);
+}
+
+/* 等寬粗體與階梯式字距建立像素標題感；text-wrap: balance 避免單字孤行。 */
+.intro h1 {
+    font-family: var(--font-mono);
+    font-weight: 800;
+    letter-spacing: -0.07em;
+    text-shadow: 2px 2px 0 rgb(215 241 107 / 18%);
+    text-wrap: balance;
+}
+
+.eyebrow,
+.panel-kicker,
+.daily-kicker,
+.meta-label,
+.side-mark,
+.top-label {
+    font-family: var(--font-mono);
+    letter-spacing: 0.06em;
+}
+
+/* 像素主題只微調欄距；欄位比例與斷點仍由上方基礎版面規則負責。 */
+.content-grid {
+    gap: 38px;
+}
+
+/*
+ * 主遊戲面板使用硬邊框與位移陰影模擬像素框；position: relative
+ * 讓 ::before 裝飾方塊能定位在面板邊緣，而不影響內容排版。
+ */
+.game-panel {
+    position: relative;
+    border: 2px solid var(--line);
+    border-radius: 0;
+    background: var(--surface);
+    box-shadow: 8px 8px 0 #080d15;
+}
+
+/* 面板右上角的三格裝飾不承載資訊，只補足像素化的邊框節奏。 */
+.game-panel::before {
+    width: 8px;
+    height: 8px;
+    position: absolute;
+    top: -5px;
+    right: 22px;
+    background: var(--accent);
+    box-shadow: 8px 0 0 var(--accent), 16px 0 0 var(--accent);
+    content: "";
+}
+
+.panel-heading h2,
+.daily-challenge h3,
+.ready-state h3,
+.side-heading h2,
+.history-heading h3 {
+    font-family: var(--font-mono);
+    letter-spacing: -0.04em;
+}
+
+.round-chip {
+    border-width: 2px;
+    background: var(--surface-raised);
+    font-family: var(--font-mono);
+    box-shadow: 2px 2px 0 #080d15;
+}
+
+/* 每日挑戰改用粗左色條與硬陰影，維持它相對於一般設定表單的視覺優先級。 */
+.daily-challenge {
+    border-width: 2px 2px 2px 5px;
+    background: var(--surface-raised);
+    box-shadow: 4px 4px 0 #111a28;
+}
+
+.daily-button {
+    min-height: 48px;
+}
+
+.daily-streak,
+.daily-status,
+.daily-badge {
+    font-family: var(--font-mono);
+}
+
+/* Toast 改為方形硬陰影；原本 fixed 位置、可關閉行為與 reduced-motion 規則不變。 */
+.milestone-toast {
+    border-width: 2px;
+    background: var(--surface);
+    box-shadow: 6px 6px 0 #080d15;
+}
+
+.milestone-toast-mark {
+    border: 2px solid var(--success);
+    box-shadow: 3px 3px 0 #080d15;
+}
+
+.milestone-toast-title,
+.milestone-toast-message {
+    font-family: var(--font-mono);
+}
+
+.milestone-toast.is-visible {
+    animation: milestone-pop 460ms steps(5, end) both;
+}
+
+.field {
+    font-family: var(--font-mono);
+    font-size: 13px;
+}
+
+/*
+ * 表單控制項採深色內底和雙像素邊框；focus-visible 仍沿用上方全域焦點提示，
+ * hover/expanded 狀態則用主色標示目前可操作的欄位。
+ */
+.field input,
+.field select,
+.dropdown-trigger {
+    border-width: 2px;
+    background: #131e2d;
+    box-shadow: inset 2px 2px 0 rgb(255 255 255 / 3%);
+}
+
+.field input:hover,
+.field select:hover,
+.dropdown-trigger:hover,
+.dropdown-trigger[aria-expanded="true"] {
+    border-color: var(--accent);
+}
+
+/* 選單浮層使用方形硬陰影，避免與面板的像素邊框混用模糊陰影。 */
+.dropdown-menu {
+    border-width: 2px;
+    box-shadow: 5px 5px 0 #080d15;
+}
+
+.dropdown-option {
+    border: 0;
+}
+
+.dropdown-option:hover,
+.dropdown-option:focus-visible {
+    color: var(--accent-ink);
+    background: var(--accent);
+}
+
+/* 計時選項標籤也使用等寬字，與其他設定欄位保持一致的街機介面節奏。 */
+.timer-option {
+    font-family: var(--font-mono);
+}
+
+.toggle-track {
+    border-width: 2px;
+}
+
+.toggle-track::after {
+    border-radius: 0;
+}
+
+/*
+ * 像素按鈕以階梯式轉場模擬按鍵跳格；hover 向左上抬起並加深陰影，
+ * active 則向右下壓入並縮短陰影，形成一致的按壓方向。
+ */
+.button {
+    border-width: 2px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    box-shadow: 4px 4px 0 #080d15;
+    transition: transform 120ms steps(3, end), box-shadow 120ms steps(3, end), background-color 120ms steps(3, end), border-color 120ms steps(3, end);
+}
+
+.button-primary {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    background: var(--accent);
+}
+
+.button-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    box-shadow: 6px 6px 0 #080d15;
+    transform: translate(-2px, -2px);
+}
+
+.button:active {
+    box-shadow: 1px 1px 0 #080d15;
+    transform: translate(3px, 3px);
+}
+
+.button-secondary {
+    border-color: var(--line);
+    background: var(--surface-raised);
+}
+
+.button-secondary:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent-text);
+    background: var(--surface);
+}
+
+/* 待開始裝飾改為虛線方框與分散像素點，不改變 ready-state 的語意或顯示時機。 */
+.ready-orbit {
+    border: 2px dashed var(--line);
+    box-shadow: 4px 4px 0 #080d15;
+}
+
+.ready-orbit span {
+    border: 0;
+    background: var(--accent);
+    box-shadow: 6px 0 0 var(--accent), 0 6px 0 var(--accent), 6px 6px 0 var(--accent);
+}
+
+/* 進度槽加上方形描邊，填滿段維持由 app.js 設定的寬度與像素化邊緣。 */
+.range-meter {
+    border: 2px solid var(--line);
+    background: #131e2d;
+}
+
+.range-meter-track {
+    height: 10px;
+    border: 2px solid var(--line);
+    background: var(--page);
+}
+
+.range-meter-track span {
+    border-radius: 0;
+    image-rendering: pixelated;
+}
+
+/* 數字輸入使用等寬字與較大字級，讓猜測值在不同狀態下保持易讀、易比對。 */
+.guess-field input {
+    font-family: var(--font-mono);
+    font-size: 24px;
+}
+
+.hint-count {
+    border: 2px solid var(--accent-ink);
+    border-radius: 0;
+    font-weight: 800;
+}
+
+/* 每筆歷史項目改用硬邊框與小幅位移陰影；結果色仍由 data-result 狀態決定。 */
+.guess-history li {
+    border-width: 2px;
+    box-shadow: 2px 2px 0 #080d15;
+}
+
+.guess-history li[data-result="correct"] {
+    background: rgb(147 223 138 / 10%);
+}
+
+/* 最高分使用主色與硬陰影突出，不引入額外裝飾色以維持資訊層級。 */
+.stat-row-featured dd {
+    color: var(--accent-text);
+    text-shadow: 2px 2px 0 #080d15;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+    box-shadow: 3px 3px 0 #080d15;
+}
+
+/*
+ * 像素主題的手機微調：縮小硬陰影與面板內距，避免陰影佔用太多窄螢幕空間；
+ * 其餘堆疊與欄位規則沿用上方共用手機斷點。
+ */
+@media (max-width: 560px) {
+    .content-grid {
+        gap: 26px;
+    }
+
+    .game-panel {
+        padding: 23px 18px;
+        box-shadow: 5px 5px 0 #080d15;
+    }
+
+    .game-panel::before {
+        right: 16px;
+    }
+
+    .daily-challenge {
+        padding: 17px;
     }
 }

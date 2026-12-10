@@ -4,25 +4,30 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="猜數字遊戲，可單人挑戰或與朋友輪流猜。">
-    <meta name="theme-color" content="#f4f1e9" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#171a18" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#101725">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="猜數字">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <title>猜數字遊戲</title>
+    <!--
+        PWA 安裝資訊與圖示由 manifest 提供；theme-color 對應頁面深色主題。
+        樣式與腳本使用版本參數避免舊快取，更新版本時也要同步修改 Service Worker 預快取路徑。
+    -->
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-    <link rel="stylesheet" href="style.css">
-    <script src="app.js" defer></script>
+    <link rel="stylesheet" href="style.css?v=3">
+    <script src="app.js?v=3" defer></script>
 </head>
 <body>
+    <!-- 裝飾背景不承載資訊；aria-hidden 避免螢幕閱讀器朗讀裝飾元素。 -->
     <div class="ambient-background" aria-hidden="true">
         <span class="ambient-orb ambient-orb-one"></span>
         <span class="ambient-orb ambient-orb-two"></span>
     </div>
     <div class="page-shell">
+        <!-- 頁首放品牌識別與語言切換；切換按鈕標籤由 app.js 更新為下一個可切換語言。 -->
         <header class="topbar">
             <a class="brand" href="#" aria-label="猜數字首頁">
                 <span class="brand-mark" aria-hidden="true">猜</span>
@@ -31,10 +36,11 @@
                     <small data-i18n="brandCaption">猜數字遊戲</small>
                 </span>
             </a>
-            <button class="language-toggle" id="language-toggle" type="button" aria-label="切換為英文">語言</button>
+            <button class="language-toggle" id="language-toggle" type="button" aria-label="切換為英文">English</button>
         </header>
 
         <main>
+            <!-- 首屏文案使用 data-i18n 對應 app.js 的雙語字典，切換語言時只替換文字。 -->
             <section class="intro">
                 <div class="intro-copy">
                     <p class="eyebrow" data-i18n="eyebrow">觀察線索，找到答案</p>
@@ -52,7 +58,9 @@
                 </div>
             </section>
 
+            <!-- 桌面版分為主要遊戲區與資訊側欄；窄螢幕時由 CSS 改為單欄排列。 -->
             <div class="content-grid">
+                <!-- 遊戲面板在設定表單、進行中遊戲與準備提示之間切換。 -->
                 <section class="game-panel" aria-labelledby="game-title">
                     <div class="panel-heading">
                         <div>
@@ -62,6 +70,10 @@
                         <span class="round-chip" id="round-status" data-i18n="statusReady">等待開始</span>
                     </div>
 
+                    <!--
+                        每日挑戰固定顯示於一般設定上方。app.js 會更新 data-state、連勝、
+                        狀態文字及按鈕；進度與挑戰日期保存在本機遊戲紀錄中。
+                    -->
                     <section class="daily-challenge" id="daily-challenge" aria-labelledby="daily-challenge-title" data-state="ready">
                         <div class="daily-challenge-copy">
                             <div class="daily-challenge-top">
@@ -78,8 +90,16 @@
                         </button>
                     </section>
 
+                    <!--
+                        開始前設定表單。app.js 讀取這些欄位建立回合規則，並依模式、
+                        難度與計時選項顯示相依欄位；請保留供事件處理使用的 id。
+                    -->
                     <form id="setup-form" class="setup-form">
                         <div class="setup-grid">
+                            <!--
+                                自訂下拉按鈕提供可見的 combobox/listbox 與鍵盤操作；
+                                隱藏的原生 select 保留表單值，兩者的選項及 ARIA 狀態由 app.js 同步。
+                            -->
                             <label class="field">
                                 <span id="mode-label" data-i18n="modeLabel">遊戲模式</span>
                                 <div class="dropdown-control" data-dropdown>
@@ -136,6 +156,7 @@
                             </label>
                         </div>
 
+                        <!-- 雙人模式才顯示第二位玩家；hidden 狀態由模式選擇事件切換。 -->
                         <div class="setup-grid player-fields">
                             <label class="field">
                                 <span data-i18n="playerOne">玩家名稱</span>
@@ -147,6 +168,7 @@
                             </label>
                         </div>
 
+                        <!-- 自訂難度專用欄位；app.js 會檢查範圍順序、最大範圍與猜測次數上限。 -->
                         <div class="custom-fields" id="custom-fields" hidden>
                             <label class="field">
                                 <span data-i18n="rangeMin">最小數字</span>
@@ -162,6 +184,10 @@
                             </label>
                         </div>
 
+                        <!--
+                            表單底部放計時開關、可選秒數與開始按鈕。計時 checkbox 雖視覺隱藏，
+                            仍可由 label 點擊及鍵盤操作；秒數欄位僅在啟用計時後顯示。
+                        -->
                         <div class="setup-footer">
                             <label class="timer-option" for="timer-enabled">
                                 <input id="timer-enabled" type="checkbox">
@@ -180,7 +206,12 @@
                         <p class="form-error" id="setup-error" role="alert" hidden></p>
                     </form>
 
+                    <!--
+                        遊戲進行區初始隱藏，開始回合後由 app.js 展開並更新各個 id 對應的數值。
+                        範圍、猜測次數、計時器、提示與歷史都由同一個回合狀態驅動。
+                    -->
                     <section class="play-area" id="play-area" aria-label="遊戲區" hidden>
+                        <!-- 回合摘要：計時器欄位只有在本回合啟用限時挑戰時才會顯示。 -->
                         <div class="round-meta">
                             <div>
                                 <span class="meta-label" data-i18n="rangeLabel">答案範圍</span>
@@ -196,6 +227,7 @@
                             </div>
                         </div>
 
+                        <!-- 候選範圍文字提供完整資訊；進度條為純視覺輔助，填滿寬度由 app.js 更新。 -->
                         <div class="range-meter">
                             <div class="range-meter-copy">
                                 <span class="meta-label" data-i18n="remainingRange">剩餘範圍</span>
@@ -206,11 +238,13 @@
                             </div>
                         </div>
 
+                        <!-- 顯示回合序號與當前玩家；雙人模式換人時由 app.js 一併更新。 -->
                         <div class="turn-line">
                             <span class="turn-index" id="turn-index">01</span>
                             <p id="turn-prompt" data-i18n="makeGuess">輸入一個數字開始猜測。</p>
                         </div>
 
+                        <!-- 猜測欄位的 min/max 由目前線索動態調整，送出時再由 app.js 驗證整數範圍。 -->
                         <form class="guess-form" id="guess-form">
                             <label class="field guess-field">
                                 <span data-i18n="guessLabel">你的猜測</span>
@@ -221,6 +255,7 @@
                             </button>
                         </form>
 
+                        <!-- 提示不消耗猜測次數；提示剩餘數與附加說明由 app.js 更新。 -->
                         <div class="play-actions">
                             <button class="button button-secondary" id="hint-button" type="button">
                                 <span data-i18n="hintButton">取得提示</span>
@@ -229,8 +264,10 @@
                             <span class="attempts-note" id="attempts-note"></span>
                         </div>
 
+                        <!-- 即時回饋透過 aria-live 播報，包含線索、輸入錯誤及回合結果。 -->
                         <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
 
+                        <!-- 猜測項目由 app.js 動態建立；空狀態與每次猜測共用同一個清單容器。 -->
                         <div class="history-section">
                             <div class="history-heading">
                                 <h3 data-i18n="historyTitle">猜測紀錄</h3>
@@ -240,6 +277,7 @@
                         </div>
                     </section>
 
+                    <!-- 尚未開始回合時的引導畫面；開始遊戲後由 app.js 隱藏。 -->
                     <div class="ready-state" id="ready-state">
                         <div class="ready-orbit" aria-hidden="true"><span></span></div>
                         <div>
@@ -249,12 +287,14 @@
                     </div>
                 </section>
 
+                <!-- 統計、連勝與排行榜來自本機保存的遊戲紀錄，不會上傳到伺服器。 -->
                 <aside class="side-panel" aria-label="遊戲資訊">
                     <section class="stats-section">
                         <div class="side-heading">
                             <h2 data-i18n="statsTitle">你的紀錄</h2>
                             <span class="side-mark" data-i18n="statsScope">累計</span>
                         </div>
+                        <!-- 使用 description list 配對數據名稱與數值，供輔助技術按關係閱讀。 -->
                         <dl class="stats-list">
                             <div class="stat-row">
                                 <dt data-i18n="roundsLabel">完成局數</dt>
@@ -276,6 +316,7 @@
                         <p class="streak-line" id="streak-line" data-i18n="streakEmpty">連勝紀錄會顯示在這裡。</p>
                     </section>
 
+                    <!-- 排行榜項目由 app.js 填入；沒有紀錄時顯示 leaderboard-empty 提示。 -->
                     <section class="leaderboard-section">
                         <div class="side-heading">
                             <h2 data-i18n="leaderboardTitle">排行榜</h2>
@@ -292,10 +333,24 @@
             </div>
         </main>
 
+        <!-- 頁尾補充品牌與操作語句，不包含必要的遊戲控制。 -->
         <footer class="footer">
             <span data-i18n="footerLeft">猜數字</span>
             <span data-i18n="footerRight">觀察、推理、再猜一次。</span>
         </footer>
     </div>
+    <!--
+        里程碑提示由 app.js 在達成連勝門檻時顯示，並支援自動或手動關閉。
+        aria-live/aria-atomic 讓輔助技術一次播報完整的新徽章訊息。
+    -->
+    <aside class="milestone-toast" id="milestone-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+        <span class="milestone-toast-mark" aria-hidden="true">✦</span>
+        <div class="milestone-toast-copy">
+            <p class="milestone-toast-title" data-i18n="milestoneTitle">里程碑達成</p>
+            <strong id="milestone-name"></strong>
+            <p class="milestone-toast-message" data-i18n="milestoneMessage">你解鎖了新徽章。</p>
+        </div>
+        <button class="milestone-toast-dismiss" id="milestone-dismiss" type="button" aria-label="關閉里程碑提示">×</button>
+    </aside>
 </body>
 </html>
