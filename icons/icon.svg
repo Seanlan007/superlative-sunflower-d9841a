@@ -1,4 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#bc4830"/>
-  <text x="256" y="278" fill="#fff9f5" font-family="system-ui, sans-serif" font-size="240" font-weight="700" text-anchor="middle" dominant-baseline="central">猜</text>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17243a"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="target" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e6ff83"/>
+      <stop offset="1" stop-color="#b5d94b"/>
+    </linearGradient>
+    <linearGradient id="bullseye" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9a82"/>
+      <stop offset="1" stop-color="#f05270"/>
+    </linearGradient>
+    <linearGradient id="dart" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#b8c8d9"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#background)"/>
+  <rect x="22" y="22" width="468" height="468" rx="92" fill="none" stroke="#40536b" stroke-width="8"/>
+
+  <rect x="68" y="70" width="164" height="58" rx="12" fill="#243246" stroke="#40536b" stroke-width="4"/>
+  <g font-family="system-ui, sans-serif" font-size="38" font-weight="800" text-anchor="middle">
+    <text x="103" y="112" fill="#d7f16b">1</text>
+    <text x="150" y="112" fill="#f3efd9">2</text>
+    <text x="197" y="112" fill="#ff7185">3</text>
+  </g>
+  <path d="M417 342l5 13 13 5-13 5-5 13-5-13-13-5 13-5z" fill="#ff7185"/>
+  <rect x="94" y="369" width="12" height="12" fill="#91a2b7" opacity=".7"/>
+  <rect x="117" y="392" width="8" height="8" fill="#d7f16b" opacity=".85"/>
+  <circle cx="414" cy="147" r="6" fill="#d7f16b"/>
+
+  <circle cx="256" cy="292" r="156" fill="url(#target)"/>
+  <circle cx="256" cy="292" r="120" fill="#243246"/>
+  <circle cx="256" cy="292" r="86" fill="url(#bullseye)"/>
+  <circle cx="256" cy="292" r="53" fill="#f3efd9"/>
+
+  <path d="M214 266c3-29 24-45 52-45 30 0 51 18 51 45 0 20-10 32-27 44-15 10-19 18-19 33h-29c0-25 8-39 27-52 13-9 19-16 19-25 0-12-9-20-22-20-14 0-23 8-25 23z" fill="#101725"/>
+  <rect x="242" y="357" width="29" height="29" fill="#101725"/>
+
+  <path d="M414 92l22 10-22 33-27-23z" fill="#ff7185"/>
+  <path d="M410 102l-99 103" fill="none" stroke="url(#dart)" stroke-width="14" stroke-linecap="square"/>
+  <path d="M297 230l12-35 22 21z" fill="#f3efd9" stroke="#101725" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="308" cy="207" r="7" fill="#d7f16b"/>
 </svg>

@@ -29,7 +29,7 @@
     <div class="page-shell">
         <!-- 頁首放品牌識別與語言切換；切換按鈕標籤由 app.js 更新為下一個可切換語言。 -->
         <header class="topbar">
-            <a class="brand" href="#" aria-label="猜數字首頁">
+            <a class="brand" href="#" aria-label="猜數字首頁" data-i18n-aria-label="brandAriaLabel">
                 <span class="brand-mark" aria-hidden="true">猜</span>
                 <span class="brand-copy">
                     <strong data-i18n="brandName">猜數字</strong>
@@ -210,7 +210,7 @@
                         遊戲進行區初始隱藏，開始回合後由 app.js 展開並更新各個 id 對應的數值。
                         範圍、猜測次數、計時器、提示與歷史都由同一個回合狀態驅動。
                     -->
-                    <section class="play-area" id="play-area" aria-label="遊戲區" hidden>
+                    <section class="play-area" id="play-area" aria-label="遊戲區" data-i18n-aria-label="playAreaAriaLabel" hidden>
                         <!-- 回合摘要：計時器欄位只有在本回合啟用限時挑戰時才會顯示。 -->
                         <div class="round-meta">
                             <div>
@@ -288,7 +288,7 @@
                 </section>
 
                 <!-- 統計、連勝與排行榜來自本機保存的遊戲紀錄，不會上傳到伺服器。 -->
-                <aside class="side-panel" aria-label="遊戲資訊">
+                <aside class="side-panel" aria-label="遊戲資訊" data-i18n-aria-label="sidePanelAriaLabel">
                     <section class="stats-section">
                         <div class="side-heading">
                             <h2 data-i18n="statsTitle">你的紀錄</h2>

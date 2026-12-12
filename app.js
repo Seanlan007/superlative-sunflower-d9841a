@@ -10,6 +10,7 @@ const COPY = {
     zh: {
         brandName: "猜數字",
         brandCaption: "猜數字遊戲",
+        brandAriaLabel: "猜數字首頁",
         eyebrow: "觀察線索，找到答案",
         headlineOne: "猜中它。",
         headlineTwo: "少猜幾次。",
@@ -27,6 +28,8 @@ const COPY = {
         difficultyLabel: "難度",
         playerOne: "玩家名稱",
         playerTwo: "第二位玩家",
+        defaultPlayerOne: "玩家一",
+        defaultPlayerTwo: "玩家二",
         rangeMin: "最小數字",
         rangeMax: "最大數字",
         attemptLimit: "猜測次數",
@@ -70,6 +73,7 @@ const COPY = {
         attemptsLabel: "已猜次數",
         timerLabel: "剩餘時間",
         makeGuess: "輸入一個數字開始猜測。",
+        playAreaAriaLabel: "遊戲區",
         guessLabel: "你的猜測",
         guessPlaceholder: "輸入整數",
         guessButton: "確認猜測",
@@ -116,6 +120,7 @@ const COPY = {
         historyCorrect: "答對",
         historyTimeout: "超時",
         statsTitle: "你的紀錄",
+        sidePanelAriaLabel: "遊戲資訊",
         statsScope: "累計",
         roundsTotal: "{count} 局",
         winsTotal: "{count} 勝",
@@ -130,6 +135,7 @@ const COPY = {
     en: {
         brandName: "NUMBER GUESS",
         brandCaption: "NUMBER GAME",
+        brandAriaLabel: "Number Guess home",
         eyebrow: "READ THE CLUES. FIND THE NUMBER.",
         headlineOne: "Find it.",
         headlineTwo: "In fewer tries.",
@@ -147,6 +153,8 @@ const COPY = {
         difficultyLabel: "Difficulty",
         playerOne: "Player name",
         playerTwo: "Second player",
+        defaultPlayerOne: "Player One",
+        defaultPlayerTwo: "Player Two",
         rangeMin: "Minimum",
         rangeMax: "Maximum",
         attemptLimit: "Guess limit",
@@ -190,6 +198,7 @@ const COPY = {
         attemptsLabel: "Guesses used",
         timerLabel: "Time left",
         makeGuess: "Enter a number to make your first guess.",
+        playAreaAriaLabel: "Game area",
         guessLabel: "Your guess",
         guessPlaceholder: "Whole number",
         guessButton: "Submit guess",
@@ -236,6 +245,7 @@ const COPY = {
         historyCorrect: "Correct",
         historyTimeout: "Timed out",
         statsTitle: "Your record",
+        sidePanelAriaLabel: "Game information",
         statsScope: "TOTAL",
         roundsTotal: "{count} rounds",
         winsTotal: "{count} wins",
@@ -354,6 +364,23 @@ let milestoneKey = null; // 目前顯示中的里程碑文字鍵。
 let milestoneToastTimer = null; // 自動隱藏里程碑提示的計時器。
 let milestoneHideTimer = null; // 提示淡出動畫結束後真正隱藏元素的計時器。
 
+function updateAccessibleLabels(root, translate) {
+    root.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+        element.setAttribute("aria-label", translate(element.dataset.i18nAriaLabel));
+    });
+}
+
+function updateDefaultPlayerNames(previousLanguage, nextLanguage) {
+    for (const [input, key] of [
+        [elements.playerOne, "defaultPlayerOne"],
+        [elements.playerTwo, "defaultPlayerTwo"]
+    ]) {
+        if (input.value === COPY[previousLanguage][key]) {
+            input.value = COPY[nextLanguage][key];
+        }
+    }
+}
+
 // 建立一份全新統計資料；每次讀不到紀錄或舊資料格式無效時使用。
 function emptyStats() {
     return {
@@ -415,12 +442,17 @@ function isValidActiveDailyRound(value) {
             if (
                 !entry ||
                 typeof entry !== "object" ||
-                !Number.isInteger(entry.value) ||
-                entry.value < currentMin ||
-                entry.value > currentMax ||
-                (entry.resultKey !== "low" && entry.resultKey !== "high")
+                (entry.resultKey !== "timeout" &&
+                    (!Number.isInteger(entry.value) ||
+                        entry.value < currentMin ||
+                        entry.value > currentMax ||
+                        (entry.resultKey !== "low" && entry.resultKey !== "high"))) ||
+                (entry.resultKey === "timeout" && entry.value !== "")
             ) {
                 return false;
+            }
+            if (entry.resultKey === "timeout") {
+                continue;
             }
             if (entry.resultKey === "low") {
                 currentMin = entry.value + 1;
@@ -591,7 +623,6 @@ function setSetupLocked(locked) {
     for (const control of elements.setupForm.querySelectorAll("input, select, button")) {
         control.disabled = locked;
     }
-    elements.startButton.disabled = locked;
 }
 
 function updateLanguage() {
@@ -605,6 +636,7 @@ function updateLanguage() {
     document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
         element.placeholder = text(element.dataset.i18nPlaceholder);
     });
+    updateAccessibleLabels(document, text);
     syncDropdowns();
 
     elements.language.textContent = text("languageButton");
@@ -919,12 +951,10 @@ function beginRound(rules, players, dailyDate = null) {
         turns: 0,
         hintsLeft: dailyDate ? 0 : 2,
         remainingSeconds: rules.timerSeconds,
+        timerDeadline: null,
         currentMin: rules.min,
         currentMax: rules.max,
-        possibleAnswers: Array.from(
-            { length: rules.max - rules.min + 1 },
-            (_, index) => rules.min + index
-        ),
+        requiredParity: null,
         dailyDate,
         history: []
     };
@@ -937,12 +967,8 @@ function beginRound(rules, players, dailyDate = null) {
     elements.roundStatus.dataset.state = "active";
     elements.roundStatus.textContent = text("statusActive");
     delete elements.playArea.dataset.outcome;
-    elements.hintCount.textContent = String(round.hintsLeft);
-    elements.attemptsValue.textContent = `0 / ${rules.attempts}`;
     elements.timerReadout.hidden = !rules.timerSeconds;
     elements.timerReadout.classList.remove("is-low");
-    elements.history.replaceChildren();
-    elements.historyCount.textContent = "0";
     elements.attemptsNote.textContent = "";
     elements.guessInput.value = "";
     elements.startLabel.textContent = text("startGame");
@@ -950,7 +976,6 @@ function beginRound(rules, players, dailyDate = null) {
     setSetupLocked(true);
     setFeedback("makeGuess");
     renderRange();
-    renderDailyChallenge();
     renderHistory();
     beginTurn();
 }
@@ -960,30 +985,21 @@ function beginTurn(preserveTimer = false) {
     if (!round || !round.active) {
         return;
     }
-    const player = round.players[round.turns % round.players.length];
     renderTurn();
     elements.guessInput.value = "";
     elements.guessInput.disabled = false;
     elements.guessButton.disabled = false;
-    elements.hintButton.disabled = round.hintsLeft === 0;
 
     if (round.rules.timerSeconds) {
         if (!preserveTimer) {
             round.remainingSeconds = round.rules.timerSeconds;
         }
+        round.timerDeadline = Date.now() + round.remainingSeconds * 1000;
         renderTimer();
-        clock = window.setInterval(() => {
-            round.remainingSeconds = Math.max(0, round.remainingSeconds - 1);
-            renderTimer();
-            if (round.remainingSeconds <= 0) {
-                stopClock();
-                handleTimeout();
-            }
-        }, 1000);
+        clock = window.setInterval(refreshTimer, 1000);
     } else {
         elements.timerReadout.hidden = true;
     }
-    elements.turnPrompt.textContent = text("turnPrompt", { name: player });
 }
 
 function persistDailyRound() {
@@ -1036,6 +1052,9 @@ function restoreDailyRound() {
         let currentMin = 1;
         let currentMax = 100;
         for (const entry of entries) {
+            if (entry.resultKey === "timeout") {
+                continue;
+            }
             if (entry.resultKey === "low") {
                 currentMin = entry.value + 1;
             } else {
@@ -1052,10 +1071,6 @@ function restoreDailyRound() {
     round.turns = activeDailyRound.attempts;
     round.currentMin = activeDailyRound.currentMin;
     round.currentMax = activeDailyRound.currentMax;
-    round.possibleAnswers = Array.from(
-        { length: round.currentMax - round.currentMin + 1 },
-        (_, index) => round.currentMin + index
-    );
     round.history = chronologicalHistory.map((entry) => ({ ...entry })).reverse();
     elements.attemptsValue.textContent = `${round.attempts} / ${round.rules.attempts}`;
     setFeedback("makeGuess");
@@ -1078,14 +1093,26 @@ function renderTurn() {
     renderDailyChallenge();
 }
 
+function countPossibleAnswers(min, max, requiredParity) {
+    if (requiredParity === null) {
+        return max - min + 1;
+    }
+
+    const firstMatch = min + (min % 2 === requiredParity ? 0 : 1);
+    return firstMatch > max ? 0 : Math.floor((max - firstMatch) / 2) + 1;
+}
+
 function renderRange() {
     if (!round) {
         return;
     }
 
     const total = round.rules.max - round.rules.min + 1;
-    // 統計實際候選答案，而非只計算區間寬度，才能反映奇偶提示的篩選結果。
-    const remaining = round.possibleAnswers.length;
+    const remaining = countPossibleAnswers(
+        round.currentMin,
+        round.currentMax,
+        round.requiredParity
+    );
     const count = remaining.toLocaleString(language === "zh" ? "zh-TW" : "en-US");
     const percentage = Math.max(2, Math.min(100, (remaining / total) * 100));
 
@@ -1100,9 +1127,28 @@ function renderRange() {
 }
 
 function renderTimer() {
-    const seconds = round ? round.remainingSeconds : 0;
+    const seconds = round ? Math.ceil(round.remainingSeconds) : 0;
     elements.timerValue.textContent = `${seconds}s`;
     elements.timerReadout.classList.toggle("is-low", seconds <= 5);
+}
+
+function getRemainingSeconds(deadline, now = Date.now()) {
+    return Math.max(0, (deadline - now) / 1000);
+}
+
+function refreshTimer() {
+    if (!round || !round.active || !round.rules.timerSeconds || round.timerDeadline === null) {
+        return false;
+    }
+
+    round.remainingSeconds = getRemainingSeconds(round.timerDeadline);
+    renderTimer();
+    if (round.remainingSeconds <= 0) {
+        stopClock();
+        handleTimeout();
+        return true;
+    }
+    return false;
 }
 
 function stopClock() {
@@ -1110,6 +1156,9 @@ function stopClock() {
     if (clock !== null) {
         window.clearInterval(clock);
         clock = null;
+    }
+    if (round) {
+        round.timerDeadline = null;
     }
 }
 
@@ -1142,9 +1191,7 @@ function renderHistory() {
         guess.textContent = String(entry.value);
         const result = document.createElement("span");
         result.className = "history-result";
-        result.textContent = entry.resultKey === "timeout"
-            ? ""
-            : text(`history${entry.resultKey[0].toUpperCase()}${entry.resultKey.slice(1)}`);
+        result.textContent = text(`history${entry.resultKey[0].toUpperCase()}${entry.resultKey.slice(1)}`);
         item.append(guess, result);
         elements.history.append(item);
     }
@@ -1154,6 +1201,9 @@ function submitGuess(event) {
     // 驗證後才計入次數；任何空值、非整數或超出目前範圍的輸入都視為無效。
     event.preventDefault();
     if (!round || !round.active) {
+        return;
+    }
+    if (round.rules.timerSeconds && refreshTimer()) {
         return;
     }
     // 計時零秒時不得搶在計時區間處理函式前送出有效猜測。
@@ -1191,10 +1241,8 @@ function submitGuess(event) {
     setFeedback(guess < round.answer ? "tooLow" : "tooHigh");
     if (guess < round.answer) {
         round.currentMin = guess + 1;
-        round.possibleAnswers = round.possibleAnswers.filter((answer) => answer > guess);
     } else {
         round.currentMax = guess - 1;
-        round.possibleAnswers = round.possibleAnswers.filter((answer) => answer < guess);
     }
     renderRange();
     persistDailyRound();
@@ -1210,6 +1258,7 @@ function handleTimeout() {
     addHistory("", "timeout");
     elements.attemptsValue.textContent = `${round.attempts} / ${round.rules.attempts}`;
     setFeedback("timeout", {}, "error");
+    persistDailyRound();
     moveToNextTurn();
 }
 
@@ -1220,7 +1269,6 @@ function moveToNextTurn() {
         return;
     }
     round.turns++;
-    renderTurn();
     beginTurn();
 }
 
@@ -1228,6 +1276,9 @@ function useHint() {
     // 提示不消耗猜測次數，但可能會縮小候選範圍。
     // 每局最多兩次：第一次提示奇偶，第二次提示中點左右區間。
     if (!round || !round.active) {
+        return;
+    }
+    if (round.rules.timerSeconds && refreshTimer()) {
         return;
     }
     if (round.hintsLeft === 0) {
@@ -1242,17 +1293,14 @@ function useHint() {
     let values = {};
     if (round.hintsLeft === 1) {
         hintKey = round.answer % 2 === 0 ? "hintEven" : "hintOdd";
-        const answerIsEven = hintKey === "hintEven";
-        round.possibleAnswers = round.possibleAnswers.filter((answer) => answer % 2 === (answerIsEven ? 0 : 1));
+        round.requiredParity = round.answer % 2;
     } else {
         hintKey = round.answer <= midpoint ? "hintBelow" : "hintAbove";
         values = { midpoint };
         if (hintKey === "hintBelow") {
             round.currentMax = midpoint;
-            round.possibleAnswers = round.possibleAnswers.filter((answer) => answer <= midpoint);
         } else {
             round.currentMin = midpoint + 1;
-            round.possibleAnswers = round.possibleAnswers.filter((answer) => answer > midpoint);
         }
     }
     renderRange();
@@ -1264,7 +1312,6 @@ function useHint() {
     const preserveTimer = round.players.length === 1;
     if (!preserveTimer) {
         round.turns++;
-        renderTurn();
     }
     beginTurn(preserveTimer);
 }
@@ -1510,7 +1557,9 @@ function renderDailyChallenge() {
 
 // 語言切換只改變目前語言旗標；updateLanguage() 負責更新所有會顯示文字的節點。
 elements.language.addEventListener("click", () => {
+    const previousLanguage = language;
     language = language === "zh" ? "en" : "zh";
+    updateDefaultPlayerNames(previousLanguage, language);
     updateLanguage();
 });
 
@@ -1536,6 +1585,12 @@ document.addEventListener("pointerdown", (event) => {
     // 點擊下拉選單以外的區域時關閉所有選單，提供常見的外部點擊行為。
     if (!event.target.closest("[data-dropdown]")) {
         dropdowns.forEach((dropdown) => closeDropdown(dropdown));
+    }
+});
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+        refreshTimer();
     }
 });
 
