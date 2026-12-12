@@ -1,6 +1,6 @@
 // 此 Service Worker 負責管理離線快取；修改快取名稱可以讓瀏覽器
 // 安裝新的版本，而不是繼續沿用舊快取中的檔案。
-const CACHE_NAME = "number-guess-app-v6";
+const CACHE_NAME = "number-guess-app-v7";
 
 // APP_SHELL 是應用程式啟動所需的核心檔案清單。
 // 安裝 Service Worker 時會一次下載並快取這些資源，
@@ -11,11 +11,11 @@ const APP_SHELL = [
     // 使用查詢參數控制瀏覽器快取；樣式或程式碼更新時可提高版本。
     "./style.css?v=3",
     "./app.js?v=3",
-    "./manifest.webmanifest",
-    "./icons/icon.svg",
-    "./icons/icon-192.png",
-    "./icons/icon-512.png",
-    "./icons/apple-touch-icon.png"
+    "./manifest.webmanifest?v=2",
+    "./icons/icon.svg?v=2",
+    "./icons/icon-192.png?v=2",
+    "./icons/icon-512.png?v=2",
+    "./icons/apple-touch-icon.png?v=2"
 ];
 
 // install 事件會在瀏覽器首次註冊此 Service Worker，或偵測到版本變更時觸發。

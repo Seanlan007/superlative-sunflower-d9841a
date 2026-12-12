@@ -35,7 +35,9 @@ test("HTML element IDs are unique", () => {
 // 並確認 Web App Manifest 確實引用 192px 和 512px 的圖示。
 test("PWA and Apple icons contain the redesigned number-guess artwork", () => {
     const svg = fs.readFileSync(path.join(projectDir, "icons", "icon.svg"), "utf8");
+    const html = fs.readFileSync(path.join(projectDir, "index.html"), "utf8");
     const manifest = JSON.parse(fs.readFileSync(path.join(projectDir, "manifest.webmanifest"), "utf8"));
+    const worker = fs.readFileSync(path.join(projectDir, "service-worker.js"), "utf8");
     const iconSizes = [
         ["icon-192.png", 192],
         ["icon-512.png", 512],
@@ -53,8 +55,15 @@ test("PWA and Apple icons contain the redesigned number-guess artwork", () => {
         assert.equal(png.readUInt32BE(20), size, `${fileName} height`);
     }
 
-    assert.ok(manifest.icons.some((icon) => icon.src === "./icons/icon-192.png" && icon.sizes === "192x192"));
-    assert.ok(manifest.icons.some((icon) => icon.src === "./icons/icon-512.png" && icon.sizes === "512x512"));
+    assert.ok(manifest.icons.some((icon) => icon.src === "./icons/icon-192.png?v=2" && icon.sizes === "192x192"));
+    assert.ok(manifest.icons.some((icon) => icon.src === "./icons/icon-512.png?v=2" && icon.sizes === "512x512"));
+    assert.match(html, /href="\.\/manifest\.webmanifest\?v=2"/);
+    assert.match(html, /href="\.\/icons\/icon\.svg\?v=2"/);
+    assert.match(html, /href="\.\/icons\/apple-touch-icon\.png\?v=2"/);
+    assert.match(worker, /number-guess-app-v7/);
+    assert.match(worker, /"\.\/manifest\.webmanifest\?v=2"/);
+    assert.match(worker, /"\.\/icons\/icon\.svg\?v=2"/);
+    assert.match(worker, /"\.\/icons\/apple-touch-icon\.png\?v=2"/);
 });
 
 // 保留對送出猜測時「時間已歸零」保護條件的檢查，避免逾時與使用者送出
