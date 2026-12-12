@@ -192,16 +192,12 @@ a:focus-visible {
 }
 
 .brand-mark {
-    width: 35px;
-    height: 35px;
-    display: grid;
-    place-items: center;
-    border-radius: 10px;
-    color: var(--accent-ink);
-    background: var(--accent);
-    font-size: 17px;
-    font-weight: 850;
-    letter-spacing: -0.07em;
+    width: 42px;
+    height: 42px;
+    display: block;
+    flex: 0 0 auto;
+    background: transparent;
+    object-fit: contain;
 }
 
 .brand-copy {
@@ -1734,9 +1730,8 @@ body {
 
 /* 品牌方塊與右下硬陰影呼應街機按鍵，不使用模糊陰影以維持銳利邊緣。 */
 .brand-mark {
-    border: 2px solid var(--accent-ink);
-    box-shadow: 3px 3px 0 #080d15;
-    image-rendering: pixelated;
+    border: 0;
+    box-shadow: none;
 }
 
 /* 語言切換維持明確的方框按鈕，與遊戲中的操作按鍵使用相同像素陰影。 */

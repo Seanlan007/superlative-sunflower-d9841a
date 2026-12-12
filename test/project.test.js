@@ -60,6 +60,7 @@ test("PWA and Apple icons contain the redesigned number-guess artwork", () => {
     assert.match(html, /href="\.\/manifest\.webmanifest\?v=2"/);
     assert.match(html, /href="\.\/icons\/icon\.svg\?v=2"/);
     assert.match(html, /href="\.\/icons\/apple-touch-icon\.png\?v=2"/);
+    assert.match(html, /<img class="brand-mark" src="\.\/icons\/icon\.svg\?v=2" alt=""/);
     assert.match(worker, /number-guess-app-v7/);
     assert.match(worker, /"\.\/manifest\.webmanifest\?v=2"/);
     assert.match(worker, /"\.\/icons\/icon\.svg\?v=2"/);
